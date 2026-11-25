@@ -66,6 +66,7 @@ class C
         {
             sBuilder.Append(""x"");
         }
+
         s = sBuilder.ToString();
         return s;
     }
