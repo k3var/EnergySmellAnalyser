@@ -1,6 +1,8 @@
 using System.IO;
 using System.Collections.ObjectModel;
+using System.Windows;
 using System.Windows.Input;
+using System.Windows.Threading;
 using EnergySmellAnalyser.App.Services;
 using Microsoft.Win32;
 
@@ -17,6 +19,7 @@ namespace EnergySmellAnalyser.App.ViewModels
     {
         private readonly AnalysisService _analysis = new AnalysisService();
         private readonly FixService _fixes = new FixService();
+        private readonly SourceFolderWatcher _watcher;
 
         private CancellationTokenSource? _analysisCts;
         private AnalysisResult? _snapshot;
@@ -34,6 +37,9 @@ namespace EnergySmellAnalyser.App.ViewModels
 
         public MainViewModel()
         {
+            _watcher = new SourceFolderWatcher(Application.Current?.Dispatcher ?? Dispatcher.CurrentDispatcher);
+            _watcher.FilesChanged += OnFilesChanged;
+
             BrowseCommand = new RelayCommand(Browse, () => !IsBusy);
             AnalyseCommand = new RelayCommand(() => AnalyseAsync(), () => !IsBusy && !string.IsNullOrWhiteSpace(FolderPath));
             ApplyFixCommand = new RelayCommand(ApplyFixAsync,
@@ -158,13 +164,14 @@ namespace EnergySmellAnalyser.App.ViewModels
             }
         }
 
-        private async Task AnalyseAsync(int? reselectIndex = null)
+        /// <returns>True if the analysis completed and its results are now shown.</returns>
+        private async Task<bool> AnalyseAsync(int? reselectIndex = null, string? folderOverride = null)
         {
-            var folder = FolderPath.Trim().Trim('"');
+            var folder = folderOverride ?? FolderPath.Trim().Trim('"');
             if (!Directory.Exists(folder))
             {
                 ShowBanner(BannerKind.Error, "That folder doesn't exist. Choose a folder with Browse or paste a valid path.");
-                return;
+                return false;
             }
 
             _analysisCts?.Cancel();
@@ -181,9 +188,13 @@ namespace EnergySmellAnalyser.App.ViewModels
             {
                 var result = await Task.Run(() => _analysis.AnalyseAsync(folder, progress, cts.Token), cts.Token);
                 if (cts.IsCancellationRequested)
-                    return;
+                    return false;
+
+                // Keep the same finding selected if it is still there.
+                var previous = SelectedFinding?.Finding;
 
                 _snapshot = result;
+                _watcher.Watch(result.RootFolder);
                 SelectedFinding = null;
                 Findings.Clear();
                 foreach (var finding in result.Findings)
@@ -195,20 +206,26 @@ namespace EnergySmellAnalyser.App.ViewModels
 
                 if (Findings.Count > 0)
                 {
+                    var same = previous == null ? null : Findings.FirstOrDefault(f =>
+                        string.Equals(f.Finding.File.Path, previous.File.Path, StringComparison.OrdinalIgnoreCase)
+                        && f.Line == previous.Line && f.RuleId == previous.RuleId);
                     int index = Math.Clamp(reselectIndex ?? 0, 0, Findings.Count - 1);
-                    SelectedFinding = Findings[index];
+                    SelectedFinding = reselectIndex != null && same != null ? same : Findings[index];
                 }
 
                 if (result.Files.Count == 0)
                     ShowBanner(BannerKind.Info, "No .cs files were found in that folder (bin and obj folders are skipped).");
+                return true;
             }
             catch (OperationCanceledException)
             {
                 // A newer analysis replaced this one.
+                return false;
             }
             catch (Exception ex)
             {
                 ShowBanner(BannerKind.Error, "Analysis failed: " + ex.Message);
+                return false;
             }
             finally
             {
@@ -261,12 +278,12 @@ namespace EnergySmellAnalyser.App.ViewModels
                 {
                     case FixOutcome.Applied:
                         ShowBanner(BannerKind.Success, result.Message);
-                        await AnalyseAsync(index);
+                        await AnalyseAsync(index, snapshot.RootFolder);
                         break;
 
                     case FixOutcome.FileChanged:
                         ShowBanner(BannerKind.Info, result.Message);
-                        await AnalyseAsync(index);
+                        await AnalyseAsync(index, snapshot.RootFolder);
                         break;
 
                     default:
@@ -282,6 +299,59 @@ namespace EnergySmellAnalyser.App.ViewModels
             {
                 IsApplyingFix = false;
             }
+        }
+
+        /// <summary>
+        /// A .cs file in the analysed folder was saved, created, deleted or renamed outside the app
+        /// (for example undoing a fix in the editor and saving). Re-analyse if any content really changed.
+        /// </summary>
+        private async void OnFilesChanged(IReadOnlyCollection<string> paths)
+        {
+            var snapshot = _snapshot;
+            if (snapshot == null || IsApplyingFix)
+                return; // applying a fix re-analyses by itself
+
+            bool changed;
+            try
+            {
+                changed = paths.Count == 0 || await Task.Run(() => DiffersFromSnapshot(snapshot, paths));
+            }
+            catch (Exception)
+            {
+                changed = true;
+            }
+            if (!changed || !ReferenceEquals(snapshot, _snapshot) || IsApplyingFix)
+                return;
+
+            int index = SelectedFinding != null ? Math.Max(0, Findings.IndexOf(SelectedFinding)) : 0;
+            if (await AnalyseAsync(index, snapshot.RootFolder))
+                ShowBanner(BannerKind.Info, "Files changed on disk, so the results were refreshed.");
+        }
+
+        private static bool DiffersFromSnapshot(AnalysisResult snapshot, IReadOnlyCollection<string> paths)
+        {
+            foreach (var path in paths)
+            {
+                var known = snapshot.Files.FirstOrDefault(f => string.Equals(f.Path, path, StringComparison.OrdinalIgnoreCase));
+                bool exists = File.Exists(path);
+                if (known == null)
+                {
+                    if (exists) return true;   // new file
+                    continue;                  // e.g. an editor's temporary file that has already gone
+                }
+                if (!exists) return true;      // deleted
+
+                try
+                {
+                    if (!RoslynSetup.ReadSource(path, out _).ContentEquals(known.Text))
+                        return true;
+                }
+                catch (IOException)
+                {
+                    return true;               // still being written: re-analyse to be safe
+                }
+            }
+            return false;
         }
 
         private void ShowBanner(BannerKind kind, string text)
