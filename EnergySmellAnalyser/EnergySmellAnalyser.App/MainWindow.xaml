@@ -1,0 +1,314 @@
+<Window x:Class="EnergySmellAnalyser.App.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="clr-namespace:EnergySmellAnalyser.App.ViewModels"
+        xmlns:local="clr-namespace:EnergySmellAnalyser.App"
+        Title="Energy Smell Analyser"
+        Width="1200" Height="760"
+        MinWidth="1000" MinHeight="650"
+        WindowStartupLocation="CenterScreen"
+        Style="{StaticResource AppWindowStyle}">
+
+    <Window.DataContext>
+        <vm:MainViewModel />
+    </Window.DataContext>
+
+    <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+        <local:InverseBoolToVisibilityConverter x:Key="InverseBoolToVisibility" />
+    </Window.Resources>
+
+    <Grid Margin="24,20,24,24">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />  <!-- header -->
+            <RowDefinition Height="Auto" />  <!-- source bar -->
+            <RowDefinition Height="Auto" />  <!-- progress + banner -->
+            <RowDefinition Height="Auto" />  <!-- summary chips -->
+            <RowDefinition Height="*" />     <!-- main area -->
+        </Grid.RowDefinitions>
+
+        <!-- ===================== Header ===================== -->
+        <DockPanel Grid.Row="0" Margin="0,0,0,18" LastChildFill="True">
+            <Border DockPanel.Dock="Left" Width="40" Height="40" Margin="0,0,14,0"
+                    CornerRadius="{StaticResource RadiusMedium}" Background="{StaticResource AccentSoftBrush}">
+                <TextBlock Text="&#x26A1;" FontFamily="Segoe UI Symbol" FontSize="20"
+                           Foreground="{StaticResource AccentBrush}"
+                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Border>
+            <StackPanel VerticalAlignment="Center">
+                <TextBlock Text="Energy Smell Analyser" Style="{StaticResource AppTitleText}" />
+                <TextBlock Text="C# energy-pattern detection" Style="{StaticResource SubtitleText}" Margin="0,2,0,0" />
+            </StackPanel>
+        </DockPanel>
+
+        <!-- ===================== Source bar ===================== -->
+        <Border Grid.Row="1" Style="{StaticResource CardBorder}" Padding="14">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBox Grid.Column="0"
+                         Style="{StaticResource InputTextBox}"
+                         Tag="Choose a folder containing C# source files…"
+                         Text="{Binding FolderPath, UpdateSourceTrigger=PropertyChanged}"
+                         ToolTip="Folder to scan. bin and obj folders are skipped.">
+                    <TextBox.InputBindings>
+                        <KeyBinding Key="Enter" Command="{Binding AnalyseCommand}" />
+                    </TextBox.InputBindings>
+                </TextBox>
+                <Button Grid.Column="1" Margin="10,0,0,0" Content="Browse…"
+                        Style="{StaticResource SecondaryButton}"
+                        Command="{Binding BrowseCommand}" />
+                <Button Grid.Column="2" Margin="10,0,0,0" Content="Analyse"
+                        Style="{StaticResource AccentButton}" MinWidth="110"
+                        Command="{Binding AnalyseCommand}" />
+            </Grid>
+        </Border>
+
+        <!-- ===================== Progress + banner ===================== -->
+        <StackPanel Grid.Row="2" Margin="0,12,0,0">
+            <StackPanel Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisibility}}">
+                <ProgressBar Style="{StaticResource BusyProgressBar}" />
+                <TextBlock Text="{Binding BusyText}" Style="{StaticResource MutedText}" Margin="2,6,0,0" />
+            </StackPanel>
+
+            <Border Style="{StaticResource BannerBorder}" Margin="0,6,0,0"
+                    Visibility="{Binding HasBanner, Converter={StaticResource BoolToVisibility}}">
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Content="&#x2715;" Style="{StaticResource GhostButton}"
+                            ToolTip="Dismiss" Command="{Binding DismissBannerCommand}" />
+                    <TextBlock Text="{Binding BannerText}" Style="{StaticResource BodyText}" VerticalAlignment="Center" />
+                </DockPanel>
+            </Border>
+        </StackPanel>
+
+        <!-- ===================== Summary chips ===================== -->
+        <StackPanel Grid.Row="3" Orientation="Horizontal" Margin="0,12,0,16">
+            <Border Style="{StaticResource ChipBorder}">
+                <StackPanel>
+                    <TextBlock Text="{Binding TotalFindings}" Style="{StaticResource StatValueText}" />
+                    <TextBlock Text="Total findings" Style="{StaticResource MutedText}" />
+                </StackPanel>
+            </Border>
+            <Border Style="{StaticResource ChipBorder}">
+                <StackPanel>
+                    <TextBlock Text="{Binding FilesScanned}" Style="{StaticResource StatValueText}" />
+                    <TextBlock Text="Files scanned" Style="{StaticResource MutedText}" />
+                </StackPanel>
+            </Border>
+            <Border Style="{StaticResource ChipBorder}">
+                <StackPanel>
+                    <TextBlock Text="{Binding RulesTriggered}" Style="{StaticResource StatValueText}" />
+                    <TextBlock Text="Rules triggered" Style="{StaticResource MutedText}" />
+                </StackPanel>
+            </Border>
+        </StackPanel>
+
+        <!-- ===================== Main area ===================== -->
+        <Grid Grid.Row="4">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="3*" MinWidth="460" />
+                <ColumnDefinition Width="16" />
+                <ColumnDefinition Width="2*" MinWidth="400" />
+            </Grid.ColumnDefinitions>
+
+            <!-- ===== Findings list ===== -->
+            <Border Grid.Column="0" Style="{StaticResource CardBorder}" Padding="16,16,10,16">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <TextBlock Grid.Row="0" Text="Findings" Style="{StaticResource CardTitleText}" Margin="0,0,0,12" />
+
+                    <!-- Column headers: same columns as the row template, offset by the row padding. -->
+                    <Grid Grid.Row="1" Margin="13,0,19,8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="1.2*" />
+                            <ColumnDefinition Width="56" />
+                            <ColumnDefinition Width="78" />
+                            <ColumnDefinition Width="2*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="FILE" Style="{StaticResource ColumnHeaderText}" />
+                        <TextBlock Grid.Column="1" Text="LINE" Style="{StaticResource ColumnHeaderText}" />
+                        <TextBlock Grid.Column="2" Text="RULE" Style="{StaticResource ColumnHeaderText}" />
+                        <TextBlock Grid.Column="3" Text="MESSAGE" Style="{StaticResource ColumnHeaderText}" />
+                    </Grid>
+
+                    <ListBox Grid.Row="2"
+                             Style="{StaticResource FindingsListBox}"
+                             ItemContainerStyle="{StaticResource FindingListItem}"
+                             ItemsSource="{Binding Findings}"
+                             SelectedItem="{Binding SelectedFinding, Mode=TwoWay}">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate DataType="{x:Type vm:FindingViewModel}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="1.2*" />
+                                        <ColumnDefinition Width="56" />
+                                        <ColumnDefinition Width="78" />
+                                        <ColumnDefinition Width="2*" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="{Binding FileName}" Style="{StaticResource CellText}"
+                                               Margin="0,0,10,0" ToolTip="{Binding RelativePath}" />
+                                    <TextBlock Grid.Column="1" Text="{Binding Line}" Style="{StaticResource MutedCellText}" />
+                                    <Border Grid.Column="2" Style="{StaticResource RulePill}">
+                                        <TextBlock Text="{Binding RuleId}" Style="{StaticResource RulePillText}" />
+                                    </Border>
+                                    <TextBlock Grid.Column="3" Text="{Binding Message}" Style="{StaticResource MutedCellText}"
+                                               ToolTip="{Binding Message}" />
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+
+                    <!-- Intro (before first analysis) -->
+                    <StackPanel Grid.Row="2" VerticalAlignment="Center" HorizontalAlignment="Center"
+                                Visibility="{Binding ShowIntro, Converter={StaticResource BoolToVisibility}}">
+                        <TextBlock Text="Pick a folder to get started" Style="{StaticResource CardTitleText}"
+                                   HorizontalAlignment="Center" />
+                        <TextBlock Text="Browse to a folder of C# code and press Analyse." Style="{StaticResource MutedText}"
+                                   HorizontalAlignment="Center" Margin="0,6,0,0" />
+                    </StackPanel>
+
+                    <!-- Empty state -->
+                    <StackPanel Grid.Row="2" VerticalAlignment="Center" HorizontalAlignment="Center"
+                                Visibility="{Binding ShowEmptyState, Converter={StaticResource BoolToVisibility}}">
+                        <TextBlock Text="&#x2714;" FontFamily="Segoe UI Symbol" FontSize="30"
+                                   Foreground="{StaticResource AccentBrush}" HorizontalAlignment="Center" />
+                        <TextBlock Text="No energy smells found" Style="{StaticResource CardTitleText}"
+                                   HorizontalAlignment="Center" Margin="0,8,0,0" />
+                        <TextBlock Text="Nothing in this folder matched ESA001 or ESA002." Style="{StaticResource MutedText}"
+                                   HorizontalAlignment="Center" Margin="0,6,0,0" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- ===== Detail card ===== -->
+            <Border Grid.Column="2" Style="{StaticResource CardBorder}" Padding="0">
+                <Grid>
+                    <TextBlock Text="Select a finding to see its details." Style="{StaticResource MutedText}"
+                               HorizontalAlignment="Center" VerticalAlignment="Center"
+                               Visibility="{Binding HasSelection, Converter={StaticResource InverseBoolToVisibility}}" />
+
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                                  Visibility="{Binding HasSelection, Converter={StaticResource BoolToVisibility}}">
+                        <StackPanel Margin="20" DataContext="{Binding SelectedFinding}">
+
+                            <!-- 1. Rule -->
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                <Border Style="{StaticResource RulePill}">
+                                    <TextBlock Text="{Binding Rule.Id}" Style="{StaticResource RulePillText}" />
+                                </Border>
+                            </StackPanel>
+                            <TextBlock Text="{Binding Rule.Name}" Style="{StaticResource CardTitleText}" />
+                            <TextBlock Text="{Binding Location}" Style="{StaticResource MutedText}" Margin="0,4,0,0"
+                                       TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" ToolTip="{Binding Location}" />
+
+                            <TextBlock Text="WHY IT WASTES ENERGY" Style="{StaticResource SectionLabelText}" Margin="0,18,0,6" />
+                            <TextBlock Text="{Binding Rule.Explanation}" Style="{StaticResource BodyText}" />
+
+                            <!-- 2. Code -->
+                            <TextBlock Text="BEFORE" Style="{StaticResource SectionLabelText}" Margin="0,20,0,6" />
+                            <Border Style="{StaticResource CodeBorder}" BorderBrush="{StaticResource DangerSoftBrush}">
+                                <TextBox Style="{StaticResource CodeTextBox}" Text="{Binding BeforeText, Mode=OneWay}" />
+                            </Border>
+
+                            <TextBlock Text="AFTER" Style="{StaticResource SectionLabelText}" Margin="0,14,0,6" />
+                            <Border Style="{StaticResource CodeBorder}" BorderBrush="{StaticResource AccentSoftBrush}">
+                                <Grid>
+                                    <TextBox Style="{StaticResource CodeTextBox}" Text="{Binding AfterText, Mode=OneWay}"
+                                             Visibility="{Binding HasAfterPreview, Converter={StaticResource BoolToVisibility}}" />
+                                    <TextBlock Text="{Binding FixUnavailableReason}" Style="{StaticResource MutedText}"
+                                               FontStyle="Italic" />
+                                    <TextBlock Text="Working out the fix…" Style="{StaticResource MutedText}" FontStyle="Italic"
+                                               Visibility="{Binding IsCheckingFix, Converter={StaticResource BoolToVisibility}}" />
+                                </Grid>
+                            </Border>
+
+                            <!-- 3. Apply fix -->
+                            <Button Margin="0,16,0,0" HorizontalAlignment="Left" MinWidth="170"
+                                    Style="{StaticResource AccentButton}"
+                                    Content="{Binding FixButtonText}"
+                                    Command="{Binding DataContext.ApplyFixCommand, RelativeSource={RelativeSource AncestorType=Window}}" />
+
+                            <Border Style="{StaticResource DividerBorder}" />
+
+                            <!-- 4. Energy preview -->
+                            <DockPanel Margin="0,0,0,14">
+                                <Border DockPanel.Dock="Right" Style="{StaticResource PreviewBadge}">
+                                    <TextBlock Text="{Binding EnergyBadgeText}" Style="{StaticResource PreviewBadgeText}" />
+                                </Border>
+                                <TextBlock Text="ENERGY PREVIEW" Style="{StaticResource SectionLabelText}"
+                                           Margin="0" VerticalAlignment="Center" />
+                            </DockPanel>
+
+                            <TextBlock Text="Benchmark results (before fix)" Style="{StaticResource BodyText}"
+                                       FontWeight="SemiBold" Margin="0,0,0,8" />
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="10" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Border Grid.Column="0" Style="{StaticResource StatTileBorder}">
+                                    <StackPanel>
+                                        <TextBlock Text="Runtime" Style="{StaticResource MutedText}" />
+                                        <TextBlock Text="{Binding Energy.RuntimeText}" Style="{StaticResource StatValueText}" />
+                                    </StackPanel>
+                                </Border>
+                                <Border Grid.Column="2" Style="{StaticResource StatTileBorder}">
+                                    <StackPanel>
+                                        <TextBlock Text="Estimated power" Style="{StaticResource MutedText}" />
+                                        <TextBlock Text="{Binding Energy.WattsText}" Style="{StaticResource StatValueText}" />
+                                    </StackPanel>
+                                </Border>
+                            </Grid>
+
+                            <DockPanel Margin="0,18,0,8">
+                                <TextBlock DockPanel.Dock="Right" Text="{Binding Energy.ExtraEnergyText}"
+                                           Style="{StaticResource StatValueText}" Foreground="{StaticResource WarningBrush}" />
+                                <TextBlock Text="Estimated extra energy vs efficient version" Style="{StaticResource BodyText}"
+                                           FontWeight="SemiBold" VerticalAlignment="Center" />
+                            </DockPanel>
+
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="8" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+
+                                <TextBlock Grid.Row="0" Grid.Column="0" Text="Before" Style="{StaticResource MutedText}"
+                                           Width="56" VerticalAlignment="Center" />
+                                <Border Grid.Row="0" Grid.Column="1" Style="{StaticResource EnergyBarBefore}" />
+
+                                <TextBlock Grid.Row="2" Grid.Column="0" Text="After" Style="{StaticResource MutedText}"
+                                           Width="56" VerticalAlignment="Center" />
+                                <Border Grid.Row="2" Grid.Column="1" Style="{StaticResource EnergyBarTrack}">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="{Binding AfterBarWidth}" />
+                                            <ColumnDefinition Width="{Binding AfterBarRemainder}" />
+                                        </Grid.ColumnDefinitions>
+                                        <Border Grid.Column="0" Style="{StaticResource EnergyBarAfter}" />
+                                    </Grid>
+                                </Border>
+                            </Grid>
+
+                            <TextBlock Text="{Binding EnergyFootnote}" Style="{StaticResource FootnoteText}" Margin="0,16,0,0" />
+                        </StackPanel>
+                    </ScrollViewer>
+                </Grid>
+            </Border>
+        </Grid>
+    </Grid>
+</Window>

@@ -1,4 +1,5 @@
 <Solution>
+  <Project Path="EnergySmellAnalyser/EnergySmellAnalyser.App/EnergySmellAnalyser.App.csproj" />
   <Project Path="EnergySmellAnalyser/EnergySmellAnalyser.CodeFixes/EnergySmellAnalyser.CodeFixes.csproj" />
   <Project Path="EnergySmellAnalyser/EnergySmellAnalyser.Package/EnergySmellAnalyser.Package.csproj" />
   <Project Path="EnergySmellAnalyser/EnergySmellAnalyser.Test/EnergySmellAnalyser.Test.csproj" />

@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>EnergySmellAnalyser.App</RootNamespace>
+    <AssemblyName>EnergySmellAnalyser.App</AssemblyName>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Same Roslyn version as the analyser and CodeFixes projects. -->
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="3.3.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\EnergySmellAnalyser\EnergySmellAnalyser.csproj" />
+    <ProjectReference Include="..\EnergySmellAnalyser.CodeFixes\EnergySmellAnalyser.CodeFixes.csproj" />
+  </ItemGroup>
+
+</Project>
